@@ -5,7 +5,7 @@ const API = '/api';
 let TOKEN = localStorage.getItem('rc_token') || null;
 let USER_EMAIL = localStorage.getItem('rc_email') || null;
 
-// Демо-режим — как в прототипе
+// Демо-режим
 const demoData = {
     objects: [{ id: 'demo-1', isDemo: true, name: 'Демо-квартира (Пример)', address: 'ул. Примерная, д. 1', description: 'Посмотрите, как работает приложение' }],
     rooms: [{ id: 'demo-r1', object_id: 'demo-1', name: 'Демо-Кухня', area: 15 }],
@@ -26,12 +26,11 @@ let state = {
     currentTab: 'tasks',
     currentObjectTab: 'rooms',
     modal: { type: null, editId: null },
-    // кэш текущих данных
     cache: { objects: [], rooms: [], executors: [], tasks: [], materials: [], expenses: [], photos: [] }
 };
 
 // ==========================================
-// HTTP-обёртка
+// HTTP-ОБЕРТКА
 // ==========================================
 async function api(path, options = {}) {
     const headers = { ...(options.headers || {}) };
@@ -82,6 +81,8 @@ async function handleAuth() {
     const email = document.getElementById('auth-email').value.trim().toLowerCase();
     const pass = document.getElementById('auth-pass').value;
     if (!email || !pass) return showToast('Заполните email и пароль');
+    
+    // Улучшенная валидация email
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) return showToast('Введите корректный email (например, user@mail.ru)');
 
@@ -133,6 +134,28 @@ function logout() {
     }
 }
 
+async function deleteAccount() {
+    if (!state.isAuth) return showToast('Только для авторизованных');
+    if (!confirm('Вы уверены? Все объекты, задачи, материалы и фото будут безвозвратно удалены.')) return;
+    if (!confirm('Это последнее предупреждение. Точно удалить аккаунт?')) return;
+
+    try {
+        await api('/auth/me', { method: 'DELETE' });
+        TOKEN = null;
+        USER_EMAIL = null;
+        state.isAuth = false;
+        state.userEmail = null;
+        state.currentObjectId = null;
+        state.currentRoomId = null;
+        localStorage.removeItem('rc_token');
+        localStorage.removeItem('rc_email');
+        changeScreen('auth');
+        showToast('Аккаунт удалён');
+    } catch (e) {
+        showToast(e.message);
+    }
+}
+
 // ==========================================
 // НАВИГАЦИЯ
 // ==========================================
@@ -142,6 +165,7 @@ function changeScreen(screenName) {
     const header = document.getElementById('app-header');
     const backBtn = document.getElementById('btn-back');
     const logoutBtn = document.getElementById('btn-logout');
+    const deleteAccBtn = document.getElementById('btn-delete-account');
 
     if (screenName === 'auth') {
         header.classList.add('hidden');
@@ -149,7 +173,6 @@ function changeScreen(screenName) {
         header.classList.remove('hidden');
         backBtn.classList.toggle('hidden', screenName === 'home');
         logoutBtn.classList.toggle('hidden', screenName !== 'home');
-        const deleteAccBtn = document.getElementById('btn-delete-account');
         if (deleteAccBtn) deleteAccBtn.classList.toggle('hidden', screenName !== 'home' || !state.isAuth);
         if (screenName === 'home') document.getElementById('header-title').innerText = 'Мои объекты';
     }
@@ -243,7 +266,6 @@ async function renderObject() {
             : [demoData.rooms.filter(r => String(r.object_id) === String(state.currentObjectId)), demoData.tasks];
         state.cache.rooms = rooms;
 
-        // Прогресс по задачам: для авторизованных подгрузим задачи каждой комнаты
         let totalTasks = 0, doneTasks = 0;
         let html = '';
         for (const room of rooms) {
@@ -319,6 +341,7 @@ async function renderRoom() {
             const tasks = state.isAuth
                 ? await api(`/tasks/room/${state.currentRoomId}`)
                 : demoData.tasks.filter(t => String(t.room_id) === String(state.currentRoomId));
+            state.cache.tasks = tasks;
             const executors = state.isAuth ? (await api(`/executors/object/${state.currentObjectId}`)) : demoData.executors;
             if (!tasks.length) html += `<div class="empty-state">Задач нет</div>`;
             tasks.forEach(task => {
@@ -368,20 +391,28 @@ async function renderRoom() {
             const expenses = state.isAuth
                 ? await api(`/expenses/room/${state.currentRoomId}`)
                 : demoData.expenses.filter(e => String(e.room_id) === String(state.currentRoomId));
-            const total = expenses.reduce((s, e) => s + Number(e.amount), 0);
+            
+            const moneyExpenses = expenses.filter(e => !e.category.startsWith('Списание:'));
+            const total = moneyExpenses.reduce((s, e) => s + Number(e.amount), 0);
             const categories = {};
-            expenses.forEach(e => { categories[e.category] = (categories[e.category] || 0) + Number(e.amount); });
+            moneyExpenses.forEach(e => { categories[e.category] = (categories[e.category] || 0) + Number(e.amount); });
+            
             html += `<div style="background:var(--white);padding:16px;border-radius:12px;border:1px solid var(--khaki);margin-bottom:16px;">
                 <div style="font-weight:bold;color:var(--espresso);font-size:16px;margin-bottom:8px;">Потрачено денег: ${total} ₽</div>
                 ${Object.entries(categories).map(([c, s]) => `<div style="display:flex;justify-content:space-between;font-size:13px;"><span>${c}:</span><b>${s} ₽</b></div>`).join('')}
             </div>`;
+            
             if (!expenses.length) html += `<div class="empty-state">Расходов нет</div>`;
             else expenses.forEach(e => {
+                const isSpend = e.category.startsWith('Списание:');
                 html += `
                     <div class="list-row">
-                        <div class="list-row-info"><b>💵 ${e.category}</b><small>${formatDate(e.date)}</small></div>
+                        <div class="list-row-info">
+                            <b>${isSpend ? '📦' : '💵'} ${e.category}</b>
+                            <small>${formatDate(e.date)}</small>
+                        </div>
                         <div style="display:flex;align-items:center;gap:12px;">
-                            <b>${e.amount} ₽</b>
+                            <b>${isSpend ? '' : e.amount }</b>
                             <div class="card-actions">
                                 <button class="action-btn delete" onclick="deleteItem('expenses', '${e.id}')">✕</button>
                             </div>
@@ -395,11 +426,24 @@ async function renderRoom() {
         } else if (state.currentTab === 'photos') {
             const photos = state.isAuth ? await api(`/photos/room/${state.currentRoomId}`) : [];
             if (photos.length) {
-                html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">`;
+                // Увеличиваем gap, чтобы карточки не слипались
+                html += `<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));gap:16px;margin-bottom:16px;">`;
+                
                 photos.forEach(p => {
-                    html += `<div style="position:relative;">
-                        <img src="${p.file_path}" style="width:100%;border-radius:8px;" alt="Фото">
-                        <button class="action-btn delete" style="position:absolute;top:4px;right:4px;" onclick="deleteItem('photos', '${p.id}')">✕</button>
+                    html += `
+                    <div style="background:var(--white); border-radius:12px; border:1px solid var(--khaki); overflow:hidden; display:flex; flex-direction:column; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        
+                        <!-- Зона с фотографией (фиксированная высота, чтобы все карточки были ровными) -->
+                        <div style="height: 200px; width: 100%; background: #f0f0f0; display:flex; align-items:center; justify-content:center; padding: 8px;">
+                            <img src="${p.file_path}" style="width:100%; height:100%; object-fit:contain;" alt="Фото">
+                        </div>
+                        
+                        <!-- Подвал с кнопкой -->
+                        <div style="padding: 8px 12px; border-top: 1px solid var(--khaki); display:flex; justify-content:space-between; align-items:center; background: var(--linen);">
+                            <span style="font-size: 12px; color: var(--camel);">${formatDate(p.created_at) || 'Фото'}</span>
+                            <button class="action-btn delete" style="padding: 4px 12px; font-size: 12px; font-weight:bold;" onclick="deleteItem('photos', '${p.id}')">Удалить</button>
+                        </div>
+                        
                     </div>`;
                 });
                 html += `</div>`;
@@ -417,7 +461,7 @@ async function renderRoom() {
 // ==========================================
 // МОДАЛЬНЫЕ ОКНА
 // ==========================================
-function openModal(type, editId = null) {
+async function openModal(type, editId = null) {
     if (!state.isAuth) return showToast('В демо-режиме редактирование недоступно');
 
     state.modal = { type, editId };
@@ -454,12 +498,23 @@ function openModal(type, editId = null) {
             <div class="form-group"><label>Специализация</label><input type="text" id="f-spec" value="${item?.specialization || ''}"></div>`;
     } else if (type === 'task') {
         title.innerText = editId ? 'Редактировать задачу' : 'Новая задача';
+        
+        // ПРИНУДИТЕЛЬНО загружаем исполнителей, если кэш пуст
+        if (!state.cache.executors || state.cache.executors.length === 0) {
+            try {
+                state.cache.executors = await api(`/executors/object/${state.currentObjectId}`);
+            } catch (e) {
+                console.error('Не удалось загрузить исполнителей', e);
+            }
+        }
+        
         const execs = state.cache.executors || [];
         const opts = execs.map(e => `<option value="${e.id}" ${item && String(item.executor_id) === String(e.id) ? 'selected' : ''}>${e.name}</option>`).join('');
+        
         html = `
             <div class="form-group"><label>Название *</label><input type="text" id="f-name" value="${item?.name || ''}" required></div>
             <div class="form-group"><label>Описание</label><textarea id="f-desc" rows="2">${item?.description || ''}</textarea></div>
-            <div class="form-group"><label>Срок (до)</label><input type="date" id="f-due" value="${item?.due_date || ''}"></div>
+            <div class="form-group"><label>Срок (до)</label><input type="date" id="f-due" value="${item?.due_date ? item.due_date.split('T')[0] : ''}"></div>
             <div class="form-group"><label>Исполнитель</label><select id="f-executor"><option value="">-- Не назначен --</option>${opts}</select></div>`;
     } else if (type === 'material') {
         title.innerText = editId ? 'Редактировать материал' : 'Новый материал';
@@ -546,13 +601,17 @@ async function saveData(e) {
             await renderExecutors();
         } else if (type === 'task') {
             const executorVal = document.getElementById('f-executor').value;
+            
+            // Берем старую задачу из кэша, чтобы сохранить её статус is_done
+            const oldTask = editId ? state.cache.tasks?.find(t => String(t.id) === String(editId)) : null;
+
             const payload = {
                 room_id: state.currentRoomId,
                 executor_id: executorVal ? Number(executorVal) : null,
                 name: document.getElementById('f-name').value,
                 description: document.getElementById('f-desc').value,
                 due_date: document.getElementById('f-due').value || null,
-                is_done: editId ? (state.cache.tasks?.find(t => String(t.id) === String(editId))?.is_done || false) : false
+                is_done: oldTask ? oldTask.is_done : false 
             };
             if (editId) await api(`/tasks/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
             else await api('/tasks', { method: 'POST', body: JSON.stringify(payload) });
@@ -585,6 +644,7 @@ async function saveData(e) {
                 method: 'POST',
                 body: JSON.stringify({ material_id, quantity })
             });
+            state.cache.materials = await api(`/materials/room/${state.currentRoomId}`);
             await renderRoom();
         } else if (type === 'photo') {
             const fileInput = document.getElementById('f-file');
@@ -600,7 +660,6 @@ async function saveData(e) {
             await renderRoom();
         }
 
-        saveDB(); // синхронизация локального кэша (для safety)
         closeModal();
         showToast(editId ? 'Изменения сохранены' : 'Успешно добавлено');
     } catch (err) {
@@ -635,31 +694,6 @@ async function toggleTask(id) {
         showToast(e.message);
     }
 }
-
-async function deleteAccount() {
-    if (!state.isAuth) return showToast('Только для авторизованных');
-    if (!confirm('Вы уверены? Все объекты, задачи, материалы и фото будут безвозвратно удалены.')) return;
-    if (!confirm('Это последнее предупреждение. Точно удалить аккаунт?')) return;
-
-    try {
-        await api('/auth/me', { method: 'DELETE' });
-        TOKEN = null;
-        USER_EMAIL = null;
-        state.isAuth = false;
-        state.userEmail = null;
-        state.currentObjectId = null;
-        state.currentRoomId = null;
-        localStorage.removeItem('rc_token');
-        localStorage.removeItem('rc_email');
-        changeScreen('auth');
-        showToast('Аккаунт удалён');
-    } catch (e) {
-        showToast(e.message);
-    }
-}
-
-// Не нужен в API-версии, но оставлен для совместимости
-function saveDB() { /* noop */ }
 
 // ==========================================
 // СТАРТ

@@ -32,7 +32,7 @@ router.post('/', async (req, res) => {
     res.status(201).json({ id: r.insertId, room_id, amount, date, category });
 });
 
-// Списание материала (уменьшает quantity материала)
+// Списание материала (уменьшает quantity, но НЕ добавляет денег в расходы)
 router.post('/spend-material', async (req, res) => {
     const { material_id, quantity } = req.body;
     const conn = await pool.getConnection();
@@ -50,13 +50,15 @@ router.post('/spend-material', async (req, res) => {
         const mat = rows[0];
         if (quantity > mat.quantity) throw new Error(`Доступно только ${mat.quantity} ${mat.unit}`);
 
+        // Уменьшаем остаток на складе
         const newQty = mat.quantity - quantity;
         await conn.query('UPDATE materials SET quantity = ? WHERE id = ?', [newQty, material_id]);
 
+        // Записываем в историю как факт списания, но СУММА = 0, чтобы не задваивать расходы
         const [r] = await conn.query(
             `INSERT INTO expenses (room_id, material_id, amount, date, category)
              VALUES (?, ?, ?, CURDATE(), ?)`,
-            [mat.room_id, material_id, quantity, `Списание: ${mat.name}`]
+            [mat.room_id, material_id, 0, `Списание: ${quantity} ${mat.unit} - ${mat.name}`]
         );
 
         await conn.commit();
@@ -100,10 +102,16 @@ router.delete('/:id', async (req, res) => {
 
         // Если это списание — вернуть материал
         if (exp.category && exp.category.startsWith('Списание:') && exp.material_id) {
-            await conn.query(
-                'UPDATE materials SET quantity = quantity + ? WHERE id = ?',
-                [exp.amount, exp.material_id]
-            );
+            // Извлекаем количество из строки category (например, из "Списание: 2 шт - плитка" достаем 2)
+            const match = exp.category.match(/^Списание:\s*([\d.]+)/);
+            const returnedQty = match ? parseFloat(match[1]) : 0;
+            
+            if (returnedQty > 0) {
+                await conn.query(
+                    'UPDATE materials SET quantity = quantity + ? WHERE id = ?',
+                    [returnedQty, exp.material_id]
+                );
+            }
         }
 
         await conn.query('DELETE FROM expenses WHERE id = ?', [req.params.id]);
