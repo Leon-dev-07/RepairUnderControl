@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>РемонтПодКонтролем</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app-container">
+    <!-- Шапка -->
+    <header id="app-header" class="hidden">
+        <button class="icon-btn hidden" id="btn-back" onclick="goBack()">←</button>
+        <h1 id="header-title">Мои объекты</h1>
+        <div class="user-info">
+            <div id="header-user" class="user-status">Гость</div>
+            <button class="btn-logout hidden" id="btn-logout" onclick="logout()" title="Сменить пользователя">⏻</button>
+        </div>
+    </header>
+
+    <!-- Экраны -->
+    <main>
+        <!-- Экран авторизации -->
+        <div id="screen-auth" class="screen active">
+            <div class="auth-wrapper">
+                <h2>РемонтПодКонтролем</h2>
+                
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="auth-email" placeholder="anna@example.com">
+                </div>
+                <div class="form-group">
+                    <label>Пароль</label>
+                    <input type="password" id="auth-pass" placeholder="••••••••">
+                </div>
+                
+                <!-- Вызов функции handleAuth() при клике -->
+                <button class="btn" id="btn-auth-submit" onclick="handleAuth()">Войти</button>
+                
+                <div style="margin-top: 16px; font-size: 13px;">
+                    <span id="auth-toggle-text">Нет аккаунта?</span> 
+                    <!-- Вызов функции toggleAuthMode() при клике -->
+                    <a href="#" onclick="toggleAuthMode(event)" id="auth-toggle-link" style="color: var(--cocoa); font-weight: bold;">Зарегистрироваться</a>
+                </div>
+
+                <button class="btn btn-text" style="margin-top: 24px;" onclick="loginGuest()">Продолжить как гость</button>
+            </div>
+        </div>
+
+        <!-- Главный экран (Объекты) -->
+        <div id="screen-home" class="screen">
+            <div class="list-container" id="objects-list"></div>
+            <div class="mt-auto">
+                <button class="btn btn-outline" onclick="openModal('object')">+ Добавить объект</button>
+            </div>
+        </div>
+
+        <!-- Экран объекта (Помещения + Исполнители) -->
+        <div id="screen-object" class="screen">
+            <div class="tabs" style="margin-bottom: 12px;">
+                <button class="tab active" id="tab-btn-rooms" onclick="switchObjectTab('rooms', event)">Помещения</button>
+                <button class="tab" id="tab-btn-executors" onclick="switchObjectTab('executors', event)">Исполнители</button>
+            </div>
+
+            <div id="object-tab-rooms" style="flex-grow:1; display:flex; flex-direction:column;">
+                <div class="list-container" id="rooms-list"></div>
+                <div class="mt-auto">
+                    <button class="btn btn-outline" onclick="openModal('room')">+ Добавить помещение</button>
+                </div>
+            </div>
+
+            <div id="object-tab-executors" style="flex-grow:1; display:none; flex-direction:column;">
+                <div class="list-container" id="executors-list"></div>
+                <div class="mt-auto">
+                    <button class="btn btn-outline" onclick="openModal('executor')">+ Добавить исполнителя</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Экран помещения (Вкладки) -->
+        <div id="screen-room" class="screen">
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('tasks', event)">Задачи</button>
+                <button class="tab" onclick="switchTab('materials', event)">Материалы</button>
+                <button class="tab" onclick="switchTab('expenses', event)">Расходы</button>
+                <button class="tab" onclick="switchTab('photos', event)">Фото</button>
+            </div>
+            <div id="room-content" style="flex-grow: 1; display: flex; flex-direction: column;"></div>
+        </div>
+    </main>
+
+    <!-- Модальное окно -->
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <h3 id="modal-title">Заголовок</h3>
+            <form id="modal-form" onsubmit="saveData(event)">
+                <div id="modal-fields"></div>
+                <div class="modal-actions" id="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeModal()">Отмена</button>
+                    <button type="submit" class="btn" id="btn-save">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast">Текст</div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
