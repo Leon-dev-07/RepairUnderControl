@@ -1,0 +1,24 @@
+### Health
+GET http://localhost:3000/api/health
+
+### Register
+POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "test@test.com",
+  "password": "1234"
+}
+
+### Login
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@test.com",
+  "password": "1234"
+}
+
+### Objects (замените TOKEN)
+GET http://localhost:3000/api/objects
+Authorization: Bearer ВСТАВЬТЕ_ТОКЕН

@@ -1,0 +1,24 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Окружение (секреты!)
+.env
+.env.local
+
+# Загруженные файлы (не коммитим пользовательский контент)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Логи
+*.log
